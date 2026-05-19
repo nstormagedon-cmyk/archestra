@@ -84,6 +84,32 @@ Azure requires Anthropic deployment metadata when creating Claude deployments: `
 
 See Microsoft's [Claude on Foundry guide](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-claude) for the Azure endpoint and authentication details.
 
+### Anthropic Workload Identity Federation (keyless)
+
+[Anthropic Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation) lets workloads exchange an OIDC identity token for a short-lived Anthropic access token via the RFC 7523 jwt-bearer grant, removing the need to store a static `ANTHROPIC_API_KEY`. Archestra performs the token exchange at `${ARCHESTRA_ANTHROPIC_BASE_URL}/v1/oauth/token`, caches the issued token in-process until ~60s before its `expires_in`, and uses it as `Authorization: Bearer <token>` on every Anthropic request. Concurrent callers share a single in-flight exchange so a cold start triggers exactly one token request per pod.
+
+**When to use it.** Pick WIF over a static API key whenever your workload already has a federated identity Anthropic trusts (AWS / GCP / Azure / Kubernetes with a projected OIDC token, GitHub Actions, etc.). It is incompatible with the Microsoft Foundry path above — leave `ARCHESTRA_ANTHROPIC_AZURE_FOUNDRY_ENTRA_ID_ENABLED` unset.
+
+**Configuration.**
+
+| Variable                                            | Required | Description                                                                                              |
+| --------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `ARCHESTRA_ANTHROPIC_WIF_ENABLED`                   | Yes      | Set to `true` to enable keyless Anthropic auth.                                                          |
+| `ARCHESTRA_ANTHROPIC_WIF_FEDERATION_RULE_ID`        | Yes      | Federation rule ID configured in the Anthropic console for your IdP.                                     |
+| `ARCHESTRA_ANTHROPIC_WIF_ORGANIZATION_ID`           | Yes      | Anthropic organization ID the issued token is scoped to.                                                 |
+| `ARCHESTRA_ANTHROPIC_WIF_SERVICE_ACCOUNT_ID`        | No       | Optional service account scope.                                                                          |
+| `ARCHESTRA_ANTHROPIC_WIF_WORKSPACE_ID`              | No       | Optional workspace scope.                                                                                |
+| `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN`            | One of   | Identity (OIDC) token supplied inline. Use for short-lived deployments where the IdP injects it via env. |
+| `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE`       | One of   | Path to a file containing the identity token (re-read on every exchange — pair with an external refresher).|
+
+Exactly one of `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN` or `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE` must be set. When `WIF_ENABLED=true`, the platform skips the "API key not configured" guard for the `anthropic` provider, so you do not need to also supply `ARCHESTRA_CHAT_ANTHROPIC_API_KEY`.
+
+**Setting up the OIDC source.**
+
+- **Kubernetes / GKE / EKS:** mount a [projected service account token](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#service-account-token-volume-projection) at a known path (for example `/var/run/secrets/anthropic/token`) and point `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE` at it. The kubelet refreshes the file before expiry; Archestra re-reads it on every exchange.
+- **GitHub Actions:** request an OIDC token in your workflow (`id-token: write` permission, `core.getIDToken(audience)`) and pass it via `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN`.
+- **AWS / GCP:** materialise an OIDC token from your identity provider (for example via `aws iam get-caller-identity` exchanged through STS web identity, or `gcloud auth print-identity-token`) and write it to the file path above.
+
 ## Google Gemini
 
 Archestra supports both the [Google AI Studio](https://ai.google.dev/) (Gemini Developer API) and [Vertex AI](https://cloud.google.com/vertex-ai) implementations of the Gemini API.

@@ -21,6 +21,10 @@ import {
   USER_ID_HEADER,
 } from "@shared";
 import type { streamText } from "ai";
+import {
+  createAnthropicWifFetch,
+  isAnthropicWifEnabled,
+} from "@/clients/anthropic-wif-credentials";
 import { isAzureOpenAiEntraIdEnabled } from "@/clients/azure-openai-credentials";
 import {
   createAzureFetchWithApiVersion,
@@ -244,6 +248,9 @@ export async function createLLMModelForAgent(params: {
   const isOllama = provider === "ollama";
   const isAzureWithEntra =
     provider === "azure" && isAzureOpenAiEntraIdEnabled();
+  // Check if Anthropic with Workload Identity Federation (keyless)
+  const isAnthropicWithWif =
+    provider === "anthropic" && isAnthropicWifEnabled();
 
   logger.info(
     {
@@ -254,6 +261,7 @@ export async function createLLMModelForAgent(params: {
       isVllm,
       isOllama,
       isAzureWithEntra,
+      isAnthropicWithWif,
     },
     "Using LLM provider API key",
   );
@@ -264,7 +272,8 @@ export async function createLLMModelForAgent(params: {
     !isBedrockWithIamAuth &&
     !isVllm &&
     !isOllama &&
-    !isAzureWithEntra
+    !isAzureWithEntra &&
+    !isAnthropicWithWif
   ) {
     throw new ApiError(
       400,
@@ -326,11 +335,20 @@ const providerModelConfigs: Record<SupportedProvider, ProviderModelConfig> = {
   // --- Native SDK providers (use their own SDK, call client(modelName)) ---
 
   anthropic: {
-    createModel: ({ apiKey, modelName, baseURL, headers, fetch }) =>
-      createAnthropic({ apiKey, baseURL, headers, fetch })(modelName),
+    createModel: ({ apiKey, modelName, baseURL, headers, fetch }) => {
+      if (isAnthropicWifEnabled()) {
+        return createAnthropic({
+          apiKey: KEYLESS_PROVIDER_API_KEY_PLACEHOLDER,
+          baseURL,
+          headers,
+          fetch: createAnthropicWifFetch(fetch),
+        })(modelName);
+      }
+      return createAnthropic({ apiKey, baseURL, headers, fetch })(modelName);
+    },
     defaultBaseUrl: config.llm.anthropic.baseUrl,
     apiKeyRequiredMessage:
-      "Anthropic API key is required. Please configure ANTHROPIC_API_KEY.",
+      "Anthropic API key is required. Please configure ANTHROPIC_API_KEY (or enable Workload Identity Federation via ARCHESTRA_ANTHROPIC_WIF_ENABLED).",
     proxiedPathSuffix: "/v1",
   },
 

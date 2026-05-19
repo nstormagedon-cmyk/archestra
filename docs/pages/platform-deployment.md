@@ -778,6 +778,29 @@ These environment variables set the default base URL for each LLM provider. Per-
   - Uses Azure Identity `DefaultAzureCredential` with token scope `https://ai.azure.com/.default`
   - Claude deployments must already exist in the Azure resource. Microsoft lists additional Claude prerequisites: paid eligible subscription, supported region, Azure Marketplace access for partner models, permission to subscribe to model offerings, and Contributor or Owner role on the resource group. Azure also requires Anthropic deployment metadata: `industry`, `organizationName`, and `countryCode`.
 
+- **`ARCHESTRA_ANTHROPIC_WIF_ENABLED`** - Enable [Anthropic Workload Identity Federation](/docs/platform-supported-llm-providers#anthropic-workload-identity-federation-keyless) (keyless auth).
+  - Default: `false`
+  - When `true`, Archestra exchanges an OIDC identity token at `${ARCHESTRA_ANTHROPIC_BASE_URL}/v1/oauth/token` (RFC 7523 jwt-bearer grant) and uses the resulting short-lived access token as `Authorization: Bearer …` on every Anthropic call. Tokens are cached in-process until ~60 seconds before their `expires_in`.
+  - Skips the "API key not configured" guard for the `anthropic` provider, so `ARCHESTRA_CHAT_ANTHROPIC_API_KEY` is no longer required.
+  - Incompatible with `ARCHESTRA_ANTHROPIC_AZURE_FOUNDRY_ENTRA_ID_ENABLED`.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_FEDERATION_RULE_ID`** - Federation rule ID from the Anthropic console.
+  - Required when `ARCHESTRA_ANTHROPIC_WIF_ENABLED=true`.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_ORGANIZATION_ID`** - Anthropic organization ID the issued token is scoped to.
+  - Required when `ARCHESTRA_ANTHROPIC_WIF_ENABLED=true`.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_SERVICE_ACCOUNT_ID`** - Optional service account scope for the issued token.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_WORKSPACE_ID`** - Optional workspace scope for the issued token.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN`** - OIDC identity token supplied inline.
+  - Use for runtimes where the IdP injects the token via env (for example, GitHub Actions `core.getIDToken`).
+  - Exactly one of `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN` or `ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE` must be set.
+
+- **`ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE`** - Path to a file containing the OIDC identity token.
+  - Use for Kubernetes projected service account tokens, EKS IRSA, or any rotated-on-disk token. Archestra re-reads the file on every token exchange so an external refresher can keep it current.
+
 - **`ARCHESTRA_GEMINI_BASE_URL`** - Override the Google Gemini API base URL.
   - Default: `https://generativelanguage.googleapis.com`
   - Use this to point to your own proxy or other custom endpoints

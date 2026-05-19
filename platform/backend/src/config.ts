@@ -609,6 +609,25 @@ const config = {
       azureFoundryEntraIdEnabled:
         process.env.ARCHESTRA_ANTHROPIC_AZURE_FOUNDRY_ENTRA_ID_ENABLED ===
         "true",
+      wif: {
+        /** Enable Anthropic Workload Identity Federation (keyless auth via OIDC). */
+        enabled: process.env.ARCHESTRA_ANTHROPIC_WIF_ENABLED === "true",
+        federationRuleId:
+          process.env.ARCHESTRA_ANTHROPIC_WIF_FEDERATION_RULE_ID || "",
+        organizationId:
+          process.env.ARCHESTRA_ANTHROPIC_WIF_ORGANIZATION_ID || "",
+        /** Optional service account scope for the issued token. */
+        serviceAccountId:
+          process.env.ARCHESTRA_ANTHROPIC_WIF_SERVICE_ACCOUNT_ID || "",
+        /** Optional workspace scope for the issued token. */
+        workspaceId: process.env.ARCHESTRA_ANTHROPIC_WIF_WORKSPACE_ID || "",
+        /** Identity token supplied inline (typically injected by your IdP). */
+        identityToken:
+          process.env.ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN || "",
+        /** Path to a file containing the identity token (refreshed externally). */
+        identityTokenFile:
+          process.env.ARCHESTRA_ANTHROPIC_WIF_IDENTITY_TOKEN_FILE || "",
+      },
     },
     gemini: {
       baseUrl:
